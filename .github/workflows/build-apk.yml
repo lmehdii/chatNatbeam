@@ -1,0 +1,99 @@
+name: Validate and build Beam Android APK
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beam-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-build:
+    name: Web checks and Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install web dependencies
+        run: npm install --no-audit --no-fund --package-lock=false
+
+      - name: Run TypeScript type check
+        run: npm run lint
+
+      - name: Run protocol, security, and Android generator tests
+        run: npm test
+
+      - name: Build production web application
+        run: npm run build
+
+      - name: Generate native Android project
+        run: npm run android:export
+
+      - name: Extract generated Android project
+        run: mkdir -p android && unzip -q artifacts/NATBeam-Android.zip -d android
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Run Android unit tests and build debug APK
+        working-directory: android
+        run: gradle --no-daemon --stacktrace testDebugUnitTest assembleDebug
+
+      - name: Verify APK and generate checksum
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          sha256sum "$APK" > app/build/outputs/apk/debug/SHA256SUMS
+          cat app/build/outputs/apk/debug/SHA256SUMS
+
+      - name: Upload debug APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: Beam-Android-debug-APK
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/debug/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload generated Android source
+        uses: actions/upload-artifact@v4
+        with:
+          name: Beam-Android-source
+          path: artifacts/NATBeam-Android.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Android test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Beam-Android-test-reports
+          path: android/app/build/reports/tests/
+          if-no-files-found: ignore
+          retention-days: 7
