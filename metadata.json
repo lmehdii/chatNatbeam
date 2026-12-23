@@ -1,0 +1,6 @@
+{
+  "name": "NATBeam",
+  "description": "Zero-account, end-to-end encrypted peer-to-peer file transfer with AES-256-GCM, SHA-256 verification, QR pairing, host approval controls, and downloadable Android Kotlin source project.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
